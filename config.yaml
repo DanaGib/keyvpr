@@ -1,0 +1,53 @@
+model:
+  # salad_baseline: DINOv2 backbone and a SALAD aggregator.
+  type: "salad_baseline"
+
+  backbone:
+    arch: "dinov2_vitb14"
+    num_trainable_blocks: 4
+    return_token: true
+    norm_layer: true
+
+  aggregator:
+    num_channels: 768
+    num_clusters: 64
+    cluster_dim: 128
+    token_dim: 256
+
+  # Lightning checkpoint whose aggregator.* weights initialise SALAD.
+  # null keeps random aggregator initialisation.
+  init_aggregator_from: null
+
+loss:
+  vpr_loss: "MultiSimilarityLoss"
+  miner: "MultiSimilarityMiner"
+  miner_margin: 0.1
+
+training:
+  batch_size: 60
+  img_per_place: 4
+  min_img_per_place: 4
+  image_size: [224, 224]
+  num_workers: 10
+  max_epochs: 4
+  lr: 6.0e-5
+  optimizer: "adamw"
+  weight_decay: 9.5e-9
+  momentum: 0.9
+  lr_sched: "linear"
+  lr_sched_start_factor: 1.0
+  lr_sched_end_factor: 0.2
+  lr_sched_total_iters: 4000
+  precision: "16-mixed"
+  log_interval: 1000
+  # Held-out split used only to pick checkpoints. Not part of eval_all.
+  val_set_names: ["pitts30k_val"]
+  faiss_gpu: false
+  save_top_k: -1
+  early_stop_patience: 0
+  seed: null
+
+wandb:
+  project: "keyvpr"
+  entity: null
+  run_name: null

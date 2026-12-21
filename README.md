@@ -1,0 +1,46 @@
+# KeyVPR
+
+Train SALAD, and evaluate SALAD, SeLaVPR, CricaVPR, and MixVPR on the same databases.
+
+## Setup
+
+```bash
+conda env create -f environment.yml
+conda activate keyvpr
+bash baselines/download_assets.sh
+```
+
+The download script puts pretrained weights in `weights/` and the SelaVPR source in `third_party/`. Both directories are gitignored. CricaVPR downloads through torch.hub on first use.
+
+## Train SALAD
+
+Training uses GSV-Cities. Checkpoints are chosen on `pitts30k_val`, which is not part of the default evaluation sweep.
+
+```bash
+python main.py
+python main.py wandb.run_name=baseline_v1
+```
+
+The GSV-Cities root is `BASE_PATH` in `dataloaders/GSVCitiesDataset.py`. Change it if the dataset is not at `/home/eng/giborda/delavpr/datasets/gsv_cities/`.
+
+## Evaluate
+
+`eval_all.py` runs inference, then recall, on every default database unless `--datasets` is set. `--models` takes one name or several: `salad`, `selavpr`, `cricavpr`, `mixvpr_512`, `mixvpr_4096`. SALAD requires `--ckpt`. Descriptors are cached under `results/desc_cache/<model_id>/<dataset>/` and reused when the array lengths still match.
+
+```bash
+python eval_all.py --models salad --ckpt weights/dino_salad.ckpt
+python eval_all.py --models selavpr cricavpr mixvpr_4096
+python eval_all.py --models salad selavpr --ckpt path/to/last.ckpt
+python eval_all.py --models cricavpr --datasets SPED Nordland
+python eval_all.py --models selavpr --profile
+```
+
+The recall CSV is `results/eval/<timestamp>.csv` with columns `model`, `dataset`, `R@1`, `R@5`, `R@10`, `R@20`. SeLaVPR recalls are after re-ranking. `--profile` writes a second CSV under `results/profile/` with encode time, retrieval time, and descriptor size. SALAD is evaluated at 322x322. The other models use their authors' image sizes.
+
+Default databases: MSLS, MSLS_Test, MSLS_Challenge_Test, MSLS_blur, MSLS_weather, pitts30k_test, pitts250k_test, Nordland, SPED, amstertime, SVOX, the five RobotCar weather splits, baidu, baidu_original, hawkins, laurel_caverns, aerialvl. `pitts30k_val` can be requested with `--datasets` and is the training monitor.
+
+MSLS_Test has no public ground truth here. That row leaves recalls empty and writes prediction indices to `results/predictions/`.
+
+## Dataset paths
+
+Override these environment variables when a dataset lives somewhere else: `MSLS_VAL_PATH`, `MSLS_PATH`, `MSLS_CHALLENGE_GT_PATH`, `NORDLAND_PATH`, `SPED_PATH`, `PITTS_PATH`, `AMSTERTIME_PATH`, `SVOX_PATH`, `BAIDU_PATH`, `BAIDU_THRESHOLD_M`, `BAIDU_ORIGINAL_PATH`, `BAIDU_ORIGINAL_THRESHOLD_M`, `HAWKINS_PATH`, `LAUREL_PATH`, `AERIALVL_PATH`, `AERIALVL_LEVEL`.
