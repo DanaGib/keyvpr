@@ -24,12 +24,10 @@ import numpy as np
 from PIL import Image
 from torch.utils.data import Dataset
 
+from dataloaders.dataset_roots_extra import aerialvl_root
+from dataloaders.paths import require_dir
 from utils.aerialvl_gt import build_gt_haversine, parse_db_tile_center, parse_query_lonlat
 
-AERIALVL_ROOT = os.environ.get(
-    "AERIALVL_PATH",
-    "/home/shared/datasets/AerialVL/images/VPR/",
-)
 AERIALVL_LEVEL = os.environ.get("AERIALVL_LEVEL", "level_3")
 THRESHOLD_M = 50.0
 QUERY_SUBDIR_PREFIX = "query_images_"
@@ -46,18 +44,9 @@ class AerialVLDataset(Dataset):
     """
 
     def __init__(self, input_transform=None):
-        root = Path(AERIALVL_ROOT)
-        if not root.exists():
-            raise FileNotFoundError(
-                f"AerialVL dataset not found at {AERIALVL_ROOT}. "
-                "Set AERIALVL_PATH env var to the dataset root."
-            )
-        db_dir = root / "map_database" / AERIALVL_LEVEL
-        query_root = root / "query_images"
-        if not db_dir.exists():
-            raise FileNotFoundError(f"Expected directory not found: {db_dir}")
-        if not query_root.exists():
-            raise FileNotFoundError(f"Expected directory not found: {query_root}")
+        root = require_dir(aerialvl_root(), "AERIALVL_PATH")
+        db_dir = require_dir(root / "map_database" / AERIALVL_LEVEL, "AERIALVL_PATH")
+        query_root = require_dir(root / "query_images", "AERIALVL_PATH")
 
         query_dirs = sorted(
             d for d in query_root.iterdir()

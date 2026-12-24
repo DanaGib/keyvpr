@@ -1,16 +1,10 @@
-import os
 import numpy as np
-from pathlib import Path
 from PIL import Image
 from torch.utils.data import Dataset
 
+from dataloaders.dataset_roots import msls_challenge_gt_root, msls_challenge_root
+from dataloaders.paths import require_dir
 from dataloaders.val.msls_challenge_gt import CITIES, read_keys, read_utm, city_gt
-
-MSLS_PATH = os.environ.get("MSLS_PATH", "/home/shared/datasets/msls_challenge/")
-GT_META_ROOT = os.environ.get(
-    "MSLS_CHALLENGE_GT_PATH",
-    "/home/eng/giborda/delavpr/datasets/msls_challenge_GT/test_meta/",
-)
 
 
 class MSLSChallengeTest(Dataset):
@@ -26,8 +20,8 @@ class MSLSChallengeTest(Dataset):
 
     def __init__(self, input_transform=None):
         self.input_transform = input_transform
-        msls_root = Path(MSLS_PATH)
-        gt_root = Path(GT_META_ROOT)
+        msls_root = require_dir(msls_challenge_root(), "MSLS_PATH")
+        gt_root = require_dir(msls_challenge_gt_root(), "MSLS_CHALLENGE_GT_PATH")
         db_images, q_images, gt_list = [], [], []
         db_offset = 0
 

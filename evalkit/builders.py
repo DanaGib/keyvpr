@@ -1,11 +1,71 @@
-"""Lazy constructors for the validation datasets KeyVPR evaluates."""
+"""Registry of validation dataset constructors."""
+from evalkit.folder_builders import (
+    build_msls,
+    build_nordland,
+    build_pitts250k,
+    build_pitts30k,
+    build_sped,
+)
+from evalkit.folder_builders_extra import build_amstertime, build_baidu, build_svox
+
+
+def _special(name, transform, baidu_original_threshold):
+    """Construct a dataset whose labels are not UTM filenames."""
+    if name == "msls_challenge_test":
+        from dataloaders.val.MSLSChallengeTestDataset import MSLSChallengeTest
+        return MSLSChallengeTest(input_transform=transform)
+    if name == "msls_test":
+        from dataloaders.val.MapillaryTestDataset import MSLSTest
+        return MSLSTest(input_transform=transform)
+    if name == "baidu_original":
+        from dataloaders.val.baidu_original_dataloader import BaiduOriginalDataset
+        return BaiduOriginalDataset(
+            input_transform=transform, threshold_m=baidu_original_threshold
+        )
+    if name == "hawkins":
+        from dataloaders.val.HawkinsDataset import HawkinsDataset
+        return HawkinsDataset(input_transform=transform)
+    if name == "laurel_caverns":
+        from dataloaders.val.LaurelCavernsDataset import LaurelCavernsDataset
+        return LaurelCavernsDataset(input_transform=transform)
+    if name == "aerialvl":
+        from dataloaders.val.AerialVLDataset import AerialVLDataset
+        return AerialVLDataset(input_transform=transform)
+    raise ValueError(f"Unknown dataset: {name}")
+
+
+REGISTRY = {
+    "nordland": lambda t, b, o: build_nordland(t),
+    "msls_challenge_test": lambda t, b, o: _special("msls_challenge_test", t, o),
+    "msls_blur": lambda t, b, o: build_msls(t, "query_blur"),
+    "msls_weather": lambda t, b, o: build_msls(t, "query_snow"),
+    "msls_test": lambda t, b, o: _special("msls_test", t, o),
+    "msls": lambda t, b, o: build_msls(t),
+    "msls_val": lambda t, b, o: build_msls(t),
+    "pitts30k_test": lambda t, b, o: build_pitts30k("test", t),
+    "pitts30k_val": lambda t, b, o: build_pitts30k("val", t),
+    "pitts250k_test": lambda t, b, o: build_pitts250k(t),
+    "amstertime": lambda t, b, o: build_amstertime(t),
+    "sped": lambda t, b, o: build_sped(t),
+    "svox": lambda t, b, o: build_svox(t),
+    "svox_robotcar_sun": lambda t, b, o: build_svox(t, "queries_sun"),
+    "svox_robotcar_snow": lambda t, b, o: build_svox(t, "queries_snow"),
+    "svox_robotcar_rain": lambda t, b, o: build_svox(t, "queries_rain"),
+    "svox_robotcar_night": lambda t, b, o: build_svox(t, "queries_night"),
+    "svox_robotcar_overcast": lambda t, b, o: build_svox(t, "queries_overcast"),
+    "baidu_original": lambda t, b, o: _special("baidu_original", t, o),
+    "baidu": lambda t, b, o: build_baidu(t, b),
+    "hawkins": lambda t, b, o: _special("hawkins", t, o),
+    "laurel_caverns": lambda t, b, o: _special("laurel_caverns", t, o),
+    "aerialvl": lambda t, b, o: _special("aerialvl", t, o),
+}
 
 
 def build_dataset(name, transform, baidu_threshold, baidu_original_threshold):
-    """Return the dataset instance for a lowercase dataset name.
+    """Return the dataset instance for a dataset name.
 
     Args:
-        name: Lowercase dataset key.
+        name: Dataset key. Matching is case-insensitive.
         transform: Transform applied to each image.
         baidu_threshold: Positive radius in metres for the Berton Baidu split.
         baidu_original_threshold: Positive radius in metres for the IDL split.
@@ -16,58 +76,7 @@ def build_dataset(name, transform, baidu_threshold, baidu_original_threshold):
     Raises:
         ValueError: If ``name`` is not a known dataset.
     """
-    if name == "nordland":
-        from dataloaders.val.NordlandDataset import NordlandDataset
-        return NordlandDataset(input_transform=transform)
-    if name == "msls_challenge_test":
-        from dataloaders.val.MSLSChallengeTestDataset import MSLSChallengeTest
-        return MSLSChallengeTest(input_transform=transform)
-    if name == "msls_blur":
-        from dataloaders.val.MapillaryDataset import MSLS
-        return MSLS(input_transform=transform, query_dir="query_blur")
-    if name == "msls_weather":
-        from dataloaders.val.MapillaryDataset import MSLS
-        return MSLS(input_transform=transform, query_dir="query_snow")
-    if "msls_test" in name:
-        from dataloaders.val.MapillaryTestDataset import MSLSTest
-        return MSLSTest(input_transform=transform)
-    if "msls" in name:
-        from dataloaders.val.MapillaryDataset import MSLS
-        return MSLS(input_transform=transform)
-    if name in ("pitts30k_test", "pitts30k_val"):
-        from dataloaders.val.Pitts30kDataset import Pitts30kDataset
-        return Pitts30kDataset(which_ds=name, input_transform=transform)
-    if "pitts" in name:
-        from dataloaders.val.PittsburghDataset import PittsburghDataset
-        return PittsburghDataset(which_ds=name, input_transform=transform)
-    if "amstertime" in name:
-        from dataloaders.val.AmsterTimeDataset import AmsterTimeDataset
-        return AmsterTimeDataset(split="test", input_transform=transform)
-    if "sped" in name:
-        from dataloaders.val.SPEDDataset import SPEDDataset
-        return SPEDDataset(input_transform=transform)
-    if "svox_robotcar" in name:
-        subset = name.split("svox_robotcar_", 1)[1]
-        from dataloaders.val.RobotCarSVOXDataset import RobotCarSVOXDataset
-        return RobotCarSVOXDataset(query_subset=subset, input_transform=transform)
-    if "svox" in name:
-        from dataloaders.val.SVOXDataset import SVOXDataset
-        return SVOXDataset(input_transform=transform)
-    if name == "baidu_original":
-        from dataloaders.val.baidu_original_dataloader import BaiduOriginalDataset
-        return BaiduOriginalDataset(
-            input_transform=transform, threshold_m=baidu_original_threshold,
-        )
-    if "baidu" in name:
-        from dataloaders.val.BaiduDataset import BaiduDataset
-        return BaiduDataset(input_transform=transform, threshold_m=baidu_threshold)
-    if "hawkins" in name:
-        from dataloaders.val.HawkinsDataset import HawkinsDataset
-        return HawkinsDataset(input_transform=transform)
-    if "laurel" in name:
-        from dataloaders.val.LaurelCavernsDataset import LaurelCavernsDataset
-        return LaurelCavernsDataset(input_transform=transform)
-    if "aerialvl" in name:
-        from dataloaders.val.AerialVLDataset import AerialVLDataset
-        return AerialVLDataset(input_transform=transform)
-    raise ValueError(f"Unknown dataset: {name}")
+    key = name.lower()
+    if key not in REGISTRY:
+        raise ValueError(f"Unknown dataset: {name}")
+    return REGISTRY[key](transform, baidu_threshold, baidu_original_threshold)

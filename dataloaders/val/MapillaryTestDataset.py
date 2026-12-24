@@ -1,46 +1,46 @@
-import os
-
-from torch.utils.data import Dataset, DataLoader
-import torchvision.transforms as T
-
-import matplotlib.pyplot as plt
-import torch
-import numpy as np
-from PIL import Image
+"""MSLS_Test loader that keeps the official challenge image lists."""
 from pathlib import Path
 
-DATASET_ROOT = os.environ.get("MSLS_PATH", "/home/shared/datasets/msls_challenge/")
-GT_ROOT = './datasets/'  # ground truth index files that come with GSV-Cities
+import numpy as np
 
-class MSLSTest(Dataset):
-    def __init__(self, input_transform = None):
-        
+from dataloaders.dataset_roots import msls_challenge_root, msls_test_index_dir
+from dataloaders.folder_vpr import FolderVPRDataset
+from dataloaders.image_list import join_paths
+from dataloaders.paths import require_dir, require_file
 
-        self.input_transform = input_transform
 
-        self.dbImages = np.load(GT_ROOT+'msls_test/msls_test_dbImages.npy', allow_pickle=True)
-        self.qImages = np.load(GT_ROOT+'msls_test/msls_test_qImages.npy', allow_pickle=True)
-        
-        # reference images then query images
-        self.images = np.concatenate((self.dbImages, self.qImages))
-        self.num_references = len(self.dbImages)
-        self.num_queries = len(self.qImages)
-        self.ground_truth = None
-    
-    def __getitem__(self, index):
-        img = Image.open(DATASET_ROOT + self.images[index])
+class MSLSTest(FolderVPRDataset):
+    """Official MSLS_Test subset with no public ground truth.
 
-        if self.input_transform:
-            img = self.input_transform(img)
+    Args:
+        input_transform: Optional torchvision transform.
+    """
 
-        return img, index
+    def __init__(self, input_transform=None):
+        root = require_dir(msls_challenge_root(), "MSLS_PATH")
+        index_dir = msls_test_index_dir()
+        db_index = require_file(index_dir / "msls_test_dbImages.npy", "VPR_INDEX_PATH")
+        q_index = require_file(index_dir / "msls_test_qImages.npy", "VPR_INDEX_PATH")
+        db_rel = np.load(db_index, allow_pickle=True)
+        q_rel = np.load(q_index, allow_pickle=True)
+        super().__init__(
+            root,
+            root,
+            input_transform=input_transform,
+            ground_truth=None,
+            db_paths=join_paths(root, db_rel),
+            q_paths=join_paths(root, q_rel),
+        )
 
-    def __len__(self):
-        return len(self.images)
-    
-    def save_predictions(self, preds, path):
-        with open(path, 'w') as f:
-            for i in range(len(preds)):
-                q = Path(self.qImages[i]).stem
-                db = ' '.join([Path(self.dbImages[j]).stem for j in preds[i]])
-                f.write(f"{q} {db}\n")
+    def save_predictions(self, preds, path: str) -> None:
+        """Write MSLS challenge prediction lines.
+
+        Args:
+            preds: Top-k database indices for each query.
+            path: Output text file.
+        """
+        with open(path, "w") as handle:
+            for i, pred in enumerate(preds):
+                query = Path(self.qImages[i]).stem
+                database = " ".join(Path(self.dbImages[j]).stem for j in pred)
+                handle.write(f"{query} {database}\n")

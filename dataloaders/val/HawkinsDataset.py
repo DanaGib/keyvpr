@@ -12,19 +12,16 @@ pose_topic_list.npy. DB poses are rows [:127], Q poses are rows [127:245].
 Files are sorted by integer stem to match the pose index order — critical
 because plain lexicographic sort would corrupt the mapping.
 """
-import os
 import numpy as np
 from pathlib import Path
 from PIL import Image, ImageFile
 from torch.utils.data import Dataset
 from sklearn.neighbors import NearestNeighbors
 
-ImageFile.LOAD_TRUNCATED_IMAGES = True
+from dataloaders.dataset_roots_extra import hawkins_root
+from dataloaders.paths import require_dir, require_file
 
-HAWKINS_ROOT = os.environ.get(
-    "HAWKINS_PATH",
-    "/home/shared/datasets/hawkins/hawkins_long_corridor/",
-)
+ImageFile.LOAD_TRUNCATED_IMAGES = True
 THRESHOLD_M = 8.0
 DB_POSE_SLICE = slice(0, 127)
 Q_POSE_SLICE = slice(127, 245)
@@ -41,25 +38,17 @@ class HawkinsDataset(Dataset):
     """
 
     def __init__(self, input_transform=None):
-        root = Path(HAWKINS_ROOT)
-        if not root.exists():
-            raise FileNotFoundError(
-                f"Hawkins dataset not found at {HAWKINS_ROOT}. "
-                "Set HAWKINS_PATH env var to the dataset root."
-            )
-        db_dir = root / "db_images"
-        q_dir = root / "q_images"
-        pose_file = root / "pose_topic_list.npy"
-        for p in (db_dir, q_dir, pose_file):
-            if not p.exists():
-                raise FileNotFoundError(f"Expected path not found: {p}")
+        root = require_dir(hawkins_root(), "HAWKINS_PATH")
+        db_dir = require_dir(root / "db_images", "HAWKINS_PATH")
+        q_dir = require_dir(root / "q_images", "HAWKINS_PATH")
+        pose_file = require_file(root / "pose_topic_list.npy", "HAWKINS_PATH")
 
         self.input_transform = input_transform
 
         # Sort by integer stem — plain sorted() gives wrong lexicographic order
         # (e.g. 10.png before 2.png), which corrupts the pose-to-image mapping.
-        db_files = sorted(os.listdir(db_dir), key=lambda x: int(Path(x).stem))
-        q_files = sorted(os.listdir(q_dir), key=lambda x: int(Path(x).stem))
+        db_files = sorted((p.name for p in db_dir.iterdir()), key=lambda x: int(Path(x).stem))
+        q_files = sorted((p.name for p in q_dir.iterdir()), key=lambda x: int(Path(x).stem))
 
         self.dbImages = [str(db_dir / f) for f in db_files]
         self.qImages = [str(q_dir / f) for f in q_files]

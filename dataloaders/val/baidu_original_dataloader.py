@@ -1,22 +1,4 @@
-"""Baidu Mall (official IDL_dataset_cvpr17) dataset loader for VPR evaluation.
-
-Uses the official CVPR'17 IDL release (689 database / 2292 query images)
-with full 3D ground-truth camera positions parsed from .camera pose files,
-mirroring AnyLoc's default protocol: NearestNeighbors radius search on
-(x, y, z) center-of-projection coordinates, threshold 10 m, no angular
-filtering. See utils/baidu_original_gt.py for the GT-building helpers.
-
-Default threshold 10 m matches AnyLoc / SegVLAD / VLAD-BuFF for this split.
-Override via BAIDU_ORIGINAL_THRESHOLD_M env var or the threshold_m constructor
-arg.  Use 25 m to compare against VPR-methods-evaluation numbers on this split.
-
-Dataset path: /home/eng/giborda/delavpr/salad/datasets/baidu_original/raw/
-Layout:
-    training_images_undistort/  -- 689 database images
-    training_gt/                -- matching .camera pose files
-    query_images_undistort/     -- 2292 query images
-    query_gt/                   -- matching .camera pose files
-"""
+"""Official Baidu Mall (IDL_dataset_cvpr17) loader for VPR evaluation."""
 import os
 from pathlib import Path
 
@@ -24,14 +6,10 @@ import numpy as np
 from PIL import Image
 from torch.utils.data import Dataset
 
+from dataloaders.dataset_roots_extra import baidu_original_root
+from dataloaders.paths import require_dir
 from utils.baidu_original_gt import assert_stems_match, build_gt_xyz, parse_cop
 
-BAIDU_ORIGINAL_ROOT = os.environ.get(
-    "BAIDU_ORIGINAL_PATH",
-    "/home/eng/giborda/delavpr/salad/datasets/baidu_original/raw/",
-)
-# 10 m matches AnyLoc/SegVLAD/VLAD-BuFF for the official 689/2292 split.
-# Set BAIDU_ORIGINAL_THRESHOLD_M to override without editing source.
 _DEFAULT_THRESHOLD_M = float(os.environ.get("BAIDU_ORIGINAL_THRESHOLD_M", 10.0))
 
 
@@ -50,19 +28,11 @@ class BaiduOriginalDataset(Dataset):
     """
 
     def __init__(self, input_transform=None, threshold_m: float = None):
-        root = Path(BAIDU_ORIGINAL_ROOT)
-        if not root.exists():
-            raise FileNotFoundError(
-                f"Baidu original dataset not found at {BAIDU_ORIGINAL_ROOT}. "
-                "Set BAIDU_ORIGINAL_PATH env var to the dataset root."
-            )
-        db_img_dir = root / "training_images_undistort"
-        db_gt_dir = root / "training_gt"
-        q_img_dir = root / "query_images_undistort"
-        q_gt_dir = root / "query_gt"
-        for d in (db_img_dir, db_gt_dir, q_img_dir, q_gt_dir):
-            if not d.exists():
-                raise FileNotFoundError(f"Expected directory not found: {d}")
+        root = require_dir(baidu_original_root(), "BAIDU_ORIGINAL_PATH")
+        db_img_dir = require_dir(root / "training_images_undistort", "BAIDU_ORIGINAL_PATH")
+        db_gt_dir = require_dir(root / "training_gt", "BAIDU_ORIGINAL_PATH")
+        q_img_dir = require_dir(root / "query_images_undistort", "BAIDU_ORIGINAL_PATH")
+        q_gt_dir = require_dir(root / "query_gt", "BAIDU_ORIGINAL_PATH")
 
         self.input_transform = input_transform
         threshold = threshold_m if threshold_m is not None else _DEFAULT_THRESHOLD_M

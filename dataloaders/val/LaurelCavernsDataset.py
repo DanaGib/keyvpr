@@ -17,19 +17,16 @@ aligns files with the pose slice without any offset arithmetic.
 WARNING: files must be sorted by integer stem. Plain sorted() is lexicographic
 and would corrupt the pose-to-image mapping for multi-digit frame numbers.
 """
-import os
 import numpy as np
 from pathlib import Path
 from PIL import Image, ImageFile
 from torch.utils.data import Dataset
 from sklearn.neighbors import NearestNeighbors
 
-ImageFile.LOAD_TRUNCATED_IMAGES = True
+from dataloaders.dataset_roots_extra import laurel_root
+from dataloaders.paths import require_dir, require_file
 
-LAUREL_ROOT = os.environ.get(
-    "LAUREL_PATH",
-    "/home/shared/datasets/laurel_caverns/laurel_caverns/",
-)
+ImageFile.LOAD_TRUNCATED_IMAGES = True
 THRESHOLD_M = 8.0
 DB_POSE_SLICE = slice(0, 141)
 Q_POSE_SLICE = slice(229, 341)
@@ -47,24 +44,16 @@ class LaurelCavernsDataset(Dataset):
     """
 
     def __init__(self, input_transform=None):
-        root = Path(LAUREL_ROOT)
-        if not root.exists():
-            raise FileNotFoundError(
-                f"Laurel Caverns dataset not found at {LAUREL_ROOT}. "
-                "Set LAUREL_PATH env var to the dataset root."
-            )
-        db_dir = root / "db_images"
-        q_dir = root / "q_images"
-        pose_file = root / "pose_topic_list.npy"
-        for p in (db_dir, q_dir, pose_file):
-            if not p.exists():
-                raise FileNotFoundError(f"Expected path not found: {p}")
+        root = require_dir(laurel_root(), "LAUREL_PATH")
+        db_dir = require_dir(root / "db_images", "LAUREL_PATH")
+        q_dir = require_dir(root / "q_images", "LAUREL_PATH")
+        pose_file = require_file(root / "pose_topic_list.npy", "LAUREL_PATH")
 
         self.input_transform = input_transform
 
         # Sort by integer stem — critical for correct pose-to-image alignment.
-        db_files = sorted(os.listdir(db_dir), key=lambda x: int(Path(x).stem))
-        q_files = sorted(os.listdir(q_dir), key=lambda x: int(Path(x).stem))
+        db_files = sorted((p.name for p in db_dir.iterdir()), key=lambda x: int(Path(x).stem))
+        q_files = sorted((p.name for p in q_dir.iterdir()), key=lambda x: int(Path(x).stem))
 
         self.dbImages = [str(db_dir / f) for f in db_files]
         self.qImages = [str(q_dir / f) for f in q_files]
