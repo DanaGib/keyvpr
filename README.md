@@ -19,7 +19,10 @@ Training uses GSV-Cities. Checkpoints are chosen on `pitts30k_val`, which is not
 ```bash
 python main.py
 python main.py wandb.run_name=baseline_v1
+python main.py --config configs/s4_superpoint_salad.yaml wandb.run_name=s4_local
 ```
+
+S1-S4 freeze the S0 backbone and copy its SALAD head. S4 samples DINOv2 at SuperPoint keypoints, concatenates L2-normalized local descriptors, and trains a projection plus the copied head. SuperPoint weights download to `weights/superpoint_v1.pth` on first use. Evaluate each run with a dedicated `--cache_dir`.
 
 The GSV-Cities root is `BASE_PATH` in `dataloaders/GSVCitiesDataset.py`. Change it if the dataset is not at `/home/eng/giborda/delavpr/datasets/gsv_cities/`.
 
