@@ -21,7 +21,13 @@ python main.py
 python main.py wandb.run_name=baseline_v1
 ```
 
+<<<<<<< Updated upstream
 The GSV-Cities root is `BASE_PATH` in `dataloaders/GSVCitiesDataset.py`. Change it if the dataset is not at `/home/eng/giborda/delavpr/datasets/gsv_cities/`.
+=======
+S1-S4 freeze the S0 backbone and copy its SALAD head. S4 samples DINOv2 at SuperPoint keypoints, concatenates L2-normalized local descriptors, and trains a projection plus the copied head. SuperPoint weights download to `weights/superpoint_v1.pth` on first use. Evaluate each run with a dedicated `--cache_dir`.
+
+The GSV-Cities root defaults to `/home/eng/giborda/delavpr/datasets/gsv_cities/`. Override it with `GSVCITIES_PATH`.
+>>>>>>> Stashed changes
 
 ## Evaluate
 
@@ -43,4 +49,8 @@ MSLS_Test has no public ground truth here. That row leaves recalls empty and wri
 
 ## Dataset paths
 
-Override these environment variables when a dataset lives somewhere else: `MSLS_VAL_PATH`, `MSLS_PATH`, `MSLS_CHALLENGE_GT_PATH`, `NORDLAND_PATH`, `SPED_PATH`, `PITTS_PATH`, `AMSTERTIME_PATH`, `SVOX_PATH`, `BAIDU_PATH`, `BAIDU_THRESHOLD_M`, `BAIDU_ORIGINAL_PATH`, `BAIDU_ORIGINAL_THRESHOLD_M`, `HAWKINS_PATH`, `LAUREL_PATH`, `AERIALVL_PATH`, `AERIALVL_LEVEL`.
+Set `DATASETS_ROOT` when the shared image tree is not `/home/shared/datasets`. Each dataset is resolved from that root, then from the existing per-dataset override if you set one. Evaluation no longer depends on the process working directory or `./datasets/*.npy` image lists.
+
+Leftover index files live under `VPR_INDEX_PATH`, which defaults to `<repo>/datasets`. This repo keeps `SPED/SPED_gt.npy` and the official `msls_test` image lists there.
+
+Override these environment variables when a dataset lives somewhere else: `DATASETS_ROOT`, `VPR_INDEX_PATH`, `GSVCITIES_PATH`, `MSLS_VAL_PATH`, `MSLS_PATH`, `MSLS_CHALLENGE_GT_PATH`, `NORDLAND_PATH`, `SPED_PATH`, `PITTS_PATH`, `PITTS250K_PATH`, `AMSTERTIME_PATH`, `SVOX_PATH`, `BAIDU_PATH`, `BAIDU_THRESHOLD_M`, `BAIDU_ORIGINAL_PATH`, `BAIDU_ORIGINAL_THRESHOLD_M`, `HAWKINS_PATH`, `LAUREL_PATH`, `AERIALVL_PATH`, `AERIALVL_LEVEL`.
