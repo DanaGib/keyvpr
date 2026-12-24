@@ -32,7 +32,7 @@ class TrainingMixin:
         bs, n, ch, h, w = places.shape
         images = places.view(bs * n, ch, h, w)
         labels = labels.view(-1)
-        descriptors = self.aggregator(self.backbone(images))
+        descriptors = self(images)
         loss, nb_hard = self._vpr_loss(descriptors, labels)
         self.log("train/ms_loss", loss.item(), on_step=True, on_epoch=False, logger=True)
         self.log(
@@ -44,6 +44,11 @@ class TrainingMixin:
         )
         self._loss_acc.update(loss.item(), 0.0, loss.item(), nb_hard, 0.0)
         self._loss_acc.maybe_print_interval(self.global_step, self.current_epoch)
+        if getattr(self, "last_fallback_rate", None) is not None:
+            self.log(
+                "train/fallback_rate", float(self.last_fallback_rate),
+                on_step=True, on_epoch=False, logger=True,
+            )
         return {"loss": loss}
 
     def on_before_optimizer_step(self, optimizer) -> None:

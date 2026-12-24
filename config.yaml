@@ -1,5 +1,8 @@
 model:
   # salad_baseline: DINOv2 backbone and a SALAD aggregator.
+  # salad_superpoint: legacy naive SuperPoint path. Do not use for S4.
+  # salad_sparse: frozen S1-S4 experiments.
+  #   python main.py --config configs/s4_superpoint_salad.yaml
   type: "salad_baseline"
 
   backbone:

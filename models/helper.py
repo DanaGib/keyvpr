@@ -17,9 +17,12 @@ def get_backbone(backbone_arch: str = "dinov2_vitb14", backbone_config: dict = N
         ValueError: If the architecture name is unknown.
     """
     cfg = dict(backbone_config or {})
+    freeze = bool(cfg.pop("freeze", False))
     if "resnet" in backbone_arch.lower():
         return backbones.ResNet(backbone_arch, **cfg)
     if "dinov2" in backbone_arch.lower():
+        if freeze:
+            return backbones.FrozenDINOv2(model_name=backbone_arch)
         return backbones.DINOv2(model_name=backbone_arch, **cfg)
     raise ValueError(f"Unsupported backbone: {backbone_arch}")
 
