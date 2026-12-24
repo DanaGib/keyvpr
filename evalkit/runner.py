@@ -18,7 +18,9 @@ def _load(name: str, ckpt: Optional[str], device: str):
     """Return ``(model, spec, cache_id)`` for one chosen model."""
     spec = get_baseline(name)
     if name == "salad":
-        return load_salad_checkpoint(ckpt, device), spec, f"salad_{Path(ckpt).stem}"
+        ckpt_path = Path(ckpt)
+        cache_id = f"salad_{ckpt_path.parent.name}_{ckpt_path.stem}"
+        return load_salad_checkpoint(ckpt, device), spec, cache_id
     return spec.build(device), spec, name
 
 
