@@ -76,6 +76,7 @@ class SALAD(nn.Module):
             dropout=0.3,
             depth_anything_hidden_dim=768,
             use_predictor_head=True,
+            token_channels=None,
         ) -> None:
         super().__init__()
 
@@ -83,6 +84,7 @@ class SALAD(nn.Module):
         self.num_clusters= num_clusters
         self.cluster_dim = cluster_dim
         self.token_dim = token_dim
+        self.token_channels = num_channels if token_channels is None else int(token_channels)
         self.use_predictor_head = use_predictor_head
         
         if dropout > 0:
@@ -92,7 +94,7 @@ class SALAD(nn.Module):
 
         # MLP for global scene token g
         self.token_features = nn.Sequential(
-            nn.Linear(self.num_channels, 512),
+            nn.Linear(self.token_channels, 512),
             nn.ReLU(),
             nn.Linear(512, self.token_dim)
         )
@@ -161,3 +163,35 @@ class SALAD(nn.Module):
         ], dim=-1)
 
         return nn.functional.normalize(f, p=2, dim=-1)
+
+    def forward_sparse(
+        self,
+        tokens: torch.Tensor,
+        mask: torch.Tensor,
+        cls_token: torch.Tensor,
+    ) -> torch.Tensor:
+        """Aggregate fused keypoint tokens, ignoring invalid padded slots.
+
+        Args:
+            tokens: Fused local tokens ``[B, K, C]``.
+            mask: Valid-token mask ``[B, K]``. True marks a real keypoint.
+            cls_token: DINOv2 CLS token ``[B, C_cls]``. The scene-token MLP
+                still expects the backbone width, not the fused width.
+
+        Returns:
+            Descriptor ``[B, m * l + g]``.
+        """
+        feats = tokens.transpose(1, 2).unsqueeze(-1)
+        local = self.cluster_features(feats).flatten(2)
+        scores = self.score(feats).flatten(2)
+        from models.aggregators.salad_sparse import masked_assignment
+
+        assign = masked_assignment(scores.float(), mask, self.dust_bin, self.num_clusters)
+        assign = assign.to(dtype=local.dtype)
+        clusters = torch.einsum("blk,bmk->blm", local, assign)
+        scene = nn.functional.normalize(self.token_features(cls_token), p=2, dim=-1)
+        parts = torch.cat([
+            scene,
+            nn.functional.normalize(clusters, p=2, dim=1).flatten(1),
+        ], dim=-1)
+        return nn.functional.normalize(parts, p=2, dim=-1)
