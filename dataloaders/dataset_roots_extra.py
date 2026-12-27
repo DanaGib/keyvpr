@@ -1,30 +1,36 @@
 """Path resolvers for the remaining evaluation and training datasets."""
 from pathlib import Path
+from typing import Tuple
 
 from dataloaders.paths import datasets_root, env_path, first_existing
+from dataloaders.split_paths import berton_root, resolve_split
 
 
-def amstertime_root() -> Path:
-    """Return the AmsterTime dataset root."""
-    default = first_existing(
-        Path("/home/eng/giborda/delavpr/datasets/amstertime"),
-        datasets_root() / "amstertime",
-    ) or Path("/home/eng/giborda/delavpr/datasets/amstertime")
-    return env_path("AMSTERTIME_PATH", default)
+def amstertime_split() -> Tuple[Path, Path]:
+    """Return AmsterTime test database and query folders."""
+    return resolve_split(
+        "AMSTERTIME_PATH",
+        berton_root("amstertime", "test"),
+        [datasets_root() / "amstertime" / "test"],
+        env_split="test",
+    )
 
 
-def svox_root() -> Path:
-    """Return the SVOX images root that contains ``test/``."""
-    default = first_existing(
-        Path("/home/eng/giborda/delavpr/datasets/SVOX/svox/images"),
-        datasets_root() / "svox" / "images",
-    ) or Path("/home/eng/giborda/delavpr/datasets/SVOX/svox/images")
-    return env_path("SVOX_PATH", default)
+def svox_split(query_folder: str = "queries") -> Tuple[Path, Path]:
+    """Return SVOX gallery and query folders."""
+    return resolve_split(
+        "SVOX_PATH",
+        datasets_root() / "svox" / "images" / "test",
+        [],
+        db_name="gallery",
+        q_name=query_folder,
+        env_split="test",
+    )
 
 
-def baidu_root() -> Path:
-    """Return the Berton Baidu test split root."""
-    return env_path("BAIDU_PATH", datasets_root() / "baidu" / "images" / "test")
+def baidu_split() -> Tuple[Path, Path]:
+    """Return the Berton Baidu test split folders."""
+    return resolve_split("BAIDU_PATH", berton_root("baidu", "test"), [])
 
 
 def baidu_original_root() -> Path:
@@ -35,14 +41,16 @@ def baidu_original_root() -> Path:
 
 def hawkins_root() -> Path:
     """Return the Hawkins long-corridor root."""
-    default = datasets_root() / "hawkins" / "hawkins_long_corridor"
-    return env_path("HAWKINS_PATH", default)
+    return env_path(
+        "HAWKINS_PATH", datasets_root() / "hawkins" / "hawkins_long_corridor"
+    )
 
 
 def laurel_root() -> Path:
     """Return the Laurel Caverns root."""
-    default = datasets_root() / "laurel_caverns" / "laurel_caverns"
-    return env_path("LAUREL_PATH", default)
+    return env_path(
+        "LAUREL_PATH", datasets_root() / "laurel_caverns" / "laurel_caverns"
+    )
 
 
 def aerialvl_root() -> Path:
@@ -54,5 +62,8 @@ def aerialvl_root() -> Path:
 
 def gsv_cities_root() -> Path:
     """Return the GSV-Cities training root."""
-    default = Path("/home/eng/giborda/delavpr/datasets/gsv_cities")
+    default = first_existing(
+        datasets_root() / "gsv_cities",
+        Path("/home/eng/giborda/delavpr/datasets/gsv_cities"),
+    ) or datasets_root() / "gsv_cities"
     return env_path("GSVCITIES_PATH", default)

@@ -56,6 +56,9 @@ def resolve_image_paths(
     Returns:
         Absolute image paths as strings.
     """
+    sidecar = Path(str(folder) + "_images_paths.txt")
+    if names is None and list_file is None and sidecar.is_file():
+        list_file = sidecar
     if names is None and list_file is not None and list_file.is_file():
         names = read_path_list(list_file)
     if names is None:
