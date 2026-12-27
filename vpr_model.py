@@ -1,4 +1,4 @@
-"""SALAD Lightning module: setup and epoch hooks."""
+"""SALAD Lightning module: setup and forward pass."""
 import pytorch_lightning as pl
 from omegaconf import DictConfig
 
@@ -6,6 +6,7 @@ import utils
 from models import helper
 from models.sparse_forward import dense_retrain_descriptor, sparse_descriptor
 from vpr_model_build import build_backbone, build_projection, build_superpoint, freeze_module
+from vpr_model_logging import EpochLoggingMixin
 from vpr_model_optim import OptimiserMixin
 from vpr_model_train import TrainingMixin
 from vpr_model_val import ValidationMixin
@@ -13,7 +14,10 @@ from vpr_model_val import ValidationMixin
 _ALLOWED_TYPES = ("salad_baseline", "salad_superpoint", "salad_sparse")
 
 
-class VPRModel(TrainingMixin, ValidationMixin, OptimiserMixin, pl.LightningModule):
+class VPRModel(
+    TrainingMixin, ValidationMixin, OptimiserMixin, EpochLoggingMixin,
+    pl.LightningModule,
+):
     """SALAD model driven by one OmegaConf config."""
 
     def __init__(self, cfg: DictConfig) -> None:
@@ -90,28 +94,6 @@ class VPRModel(TrainingMixin, ValidationMixin, OptimiserMixin, pl.LightningModul
             keypoints=keypoints,
         )
         return tokens, mask
-
-    def on_fit_start(self) -> None:
-        """Bind W&B metric x-axes once the run is initialized."""
-        import wandb
-        wandb.define_metric("trainer/global_step")
-        wandb.define_metric("train/*", step_metric="trainer/global_step")
-        wandb.define_metric("train_epoch/*", step_metric="epoch")
-
-    def on_train_epoch_end(self) -> None:
-        """Log epoch-level loss averages."""
-        avgs = self._loss_acc.epoch_averages()
-        logs = {
-            "train_epoch/ms_loss": avgs["ms"],
-            "train_epoch/total_loss": avgs["total"],
-            "train_epoch/hard_pairs_avg": avgs["hard_pairs_avg"],
-        }
-        sched = self.lr_schedulers()
-        if sched is not None:
-            logs["train_epoch/learning_rate"] = sched.get_last_lr()[0]
-        for key, value in logs.items():
-            self.log(key, value, on_step=False, on_epoch=True)
-        self._loss_acc.reset_epoch()
 
 
 def torch_cat_legacy(dino, descriptors, mask):

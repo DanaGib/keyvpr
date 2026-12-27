@@ -1,4 +1,4 @@
-"""Config loading and SALAD model construction."""
+"""Config loading and model construction."""
 from pathlib import Path
 from typing import List, Optional
 
@@ -38,14 +38,19 @@ def load_config(
 
 
 def build_model(cfg: DictConfig) -> pl.LightningModule:
-    """Build the SALAD training module described by ``cfg``.
+    """Build the training module described by ``cfg``.
 
     Args:
-        cfg: Resolved training config. ``model.type`` must be salad_baseline.
+        cfg: Resolved training config. ``model.type: gem`` selects the G1-G5
+            GeM experiments. Every other type is a SALAD variant.
 
     Returns:
-        A ``VPRModel`` Lightning module.
+        A ``GemVPRModel`` or ``VPRModel`` Lightning module.
     """
+    if cfg.model.type == "gem":
+        from vpr_gem_model import GemVPRModel
+
+        return GemVPRModel(cfg)
     from vpr_model import VPRModel
 
     return VPRModel(cfg)

@@ -4,6 +4,7 @@ from pathlib import Path
 import torch
 from omegaconf import OmegaConf
 
+from evalkit.gem_ckpt import is_gem_state, load_gem_checkpoint
 from utils.checkpoint import infer_salad_dims
 from vpr_model import VPRModel
 
@@ -60,17 +61,19 @@ def _model_cfg_from_checkpoint(ckpt_path: str, state: dict) -> dict:
 
 
 def load_salad_checkpoint(ckpt_path: str, device: str = "cuda") -> torch.nn.Module:
-    """Load SALAD weights and return an eval-mode module.
+    """Load a locally trained checkpoint and return an eval-mode module.
 
     Args:
         ckpt_path: Lightning ``.ckpt`` or a raw state dict.
         device: Torch device string.
 
     Returns:
-        ``VPRModel`` in eval mode on ``device``.
+        ``VPRModel``, or ``GemVPRModel`` for GeM runs, in eval mode.
     """
     checkpoint = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     state = checkpoint.get("state_dict", checkpoint)
+    if is_gem_state(state):
+        return load_gem_checkpoint(state, _saved_run_config(ckpt_path), device)
     cfg = OmegaConf.create({
         "model": _model_cfg_from_checkpoint(ckpt_path, state),
         "loss": {

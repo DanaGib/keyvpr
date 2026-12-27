@@ -1,0 +1,22 @@
+# G5: DINOv2 at uniform locations, matched to the SuperPoint count.
+#   python main.py --config configs/gem/g5_uniform.yaml wandb.run_name=g5
+model:
+  type: gem
+  experiment: G5
+  # Replaces the SALAD aggregator section of config.yaml.
+  aggregator: null
+  projection:
+    out_dim: 768
+  gem:
+    p_init: 3.0
+    eps: 1.0e-6
+  superpoint:
+    weights_path: weights/superpoint_v1.pth
+    max_keypoints: 512
+    nms_radius: 4
+    score_threshold: 0.005
+    border: 4
+training:
+  seed: 42
+wandb:
+  run_name: g5

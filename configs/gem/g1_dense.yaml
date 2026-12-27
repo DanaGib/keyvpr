@@ -1,0 +1,16 @@
+# G1: all DINOv2 patch tokens.
+#   python main.py --config configs/gem/g1_dense.yaml wandb.run_name=g1
+model:
+  type: gem
+  experiment: G1
+  # Replaces the SALAD aggregator section of config.yaml.
+  aggregator: null
+  projection:
+    out_dim: 768
+  gem:
+    p_init: 3.0
+    eps: 1.0e-6
+training:
+  seed: 42
+wandb:
+  run_name: g1
