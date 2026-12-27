@@ -1,8 +1,10 @@
 """Build a validation dataset and report its reference and query split."""
+from pathlib import Path
 from typing import Optional, Tuple
 
 import torchvision.transforms as T
 
+from dataloaders.folder_vpr import FolderVPRDataset
 from evalkit.builders import build_dataset
 from evalkit.dataset_list import KNOWN_DATASETS
 
@@ -53,5 +55,34 @@ def get_val_dataset(
         input_transform(image_size),
         baidu_threshold,
         baidu_original_threshold,
+    )
+    return dataset, dataset.num_references, dataset.num_queries, dataset.ground_truth
+
+
+def get_folder_dataset(
+    database_folder: str,
+    queries_folder: str,
+    image_size=None,
+    positive_dist_threshold: float = 25.0,
+    use_labels: bool = True,
+) -> Tuple:
+    """Build a Berton-style dataset from two image folders.
+
+    Args:
+        database_folder: Database image directory.
+        queries_folder: Query image directory.
+        image_size: Optional ``(H, W)`` passed to the transform.
+        positive_dist_threshold: UTM radius in metres.
+        use_labels: When False, skip ground-truth construction.
+
+    Returns:
+        Tuple of ``(dataset, num_references, num_queries, ground_truth)``.
+    """
+    dataset = FolderVPRDataset(
+        Path(database_folder),
+        Path(queries_folder),
+        input_transform(image_size),
+        positive_dist_threshold=positive_dist_threshold,
+        use_labels=use_labels,
     )
     return dataset, dataset.num_references, dataset.num_queries, dataset.ground_truth

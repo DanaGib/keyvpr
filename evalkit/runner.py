@@ -7,7 +7,7 @@ import torch
 
 from baselines.evaluate import evaluate_global, evaluate_two_stage
 from baselines.registry import get_baseline
-from evalkit.datasets import get_val_dataset
+from evalkit.datasets import get_folder_dataset, get_val_dataset
 from evalkit.predictions import predictions_row
 from evalkit.salad_ckpt import load_salad_checkpoint
 
@@ -29,6 +29,20 @@ def _public_row(model: str, dataset: str, row: Dict) -> Dict:
     return public
 
 
+def _evaluate_dataset(model, spec, dataset, dataset_name, args, cache_dir, dev, db_cache):
+    """Return one recall row and the updated database cache."""
+    ground_truth = dataset.ground_truth
+    if ground_truth is None:
+        return predictions_row(model, dataset, dataset_name, args, cache_dir, dev), db_cache
+    if spec.two_stage:
+        rows = evaluate_two_stage(model, dataset, dataset_name, args, cache_dir, dev)
+        return next(item for item in rows if item["stage"] == "rerank"), db_cache
+    rows, db_cache = evaluate_global(
+        model, dataset, dataset_name, args, cache_dir, db_cache, dev,
+    )
+    return rows[0], db_cache
+
+
 def evaluate_selection(
     models: List[str],
     datasets: List[str],
@@ -38,27 +52,16 @@ def evaluate_selection(
     cache_root: str,
     baidu_threshold: Optional[float] = None,
     baidu_original_threshold: Optional[float] = None,
+    database_folder: Optional[str] = None,
+    queries_folder: Optional[str] = None,
+    positive_dist_threshold: float = 25.0,
+    use_labels: bool = True,
 ) -> List[Dict]:
-    """Encode each model on each dataset and collect one recall row per pair.
-
-    SeLaVPR rows use the re-ranked recalls. A dataset without ground truth
-    stores prediction indices and leaves the recall cells empty.
-
-    Args:
-        models: Registry names. ``salad`` is loaded from ``ckpt``.
-        datasets: Dataset keys.
-        ckpt: SALAD checkpoint path.
-        num_workers: DataLoader workers.
-        device: Torch device string.
-        cache_root: Root directory for descriptor caches.
-        baidu_threshold: Optional Berton Baidu radius in metres.
-        baidu_original_threshold: Optional IDL Baidu radius in metres.
-
-    Returns:
-        One row per model and dataset.
-    """
+    """Encode each model on each dataset and collect one recall row per pair."""
     results: List[Dict] = []
     dev = torch.device(device)
+    folder_mode = database_folder is not None and queries_folder is not None
+    names = ["folder_eval"] if folder_mode else datasets
     for name in models:
         model, spec, cache_id = _load(name, ckpt, device)
         args = Namespace(
@@ -67,24 +70,23 @@ def evaluate_selection(
             save_descriptors=True, rerank_num=100, rerank_chunk=25,
         )
         db_cache: Dict = {}
-        for dataset_name in datasets:
+        for dataset_name in names:
             print(f"Evaluating {name} on {dataset_name}")
-            dataset, _, _, ground_truth = get_val_dataset(
-                dataset_name, spec.image_size,
-                baidu_threshold=baidu_threshold,
-                baidu_original_threshold=baidu_original_threshold,
-            )
-            cache_dir = Path(cache_root) / cache_id / dataset_name
-            if ground_truth is None:
-                row = predictions_row(model, dataset, dataset_name, args, cache_dir, dev)
-            elif spec.two_stage:
-                rows = evaluate_two_stage(model, dataset, dataset_name, args, cache_dir, dev)
-                row = next(item for item in rows if item["stage"] == "rerank")
-            else:
-                rows, db_cache = evaluate_global(
-                    model, dataset, dataset_name, args, cache_dir, db_cache, dev,
+            if folder_mode:
+                dataset, _, _, _ = get_folder_dataset(
+                    database_folder, queries_folder, spec.image_size,
+                    positive_dist_threshold, use_labels,
                 )
-                row = rows[0]
+            else:
+                dataset, _, _, _ = get_val_dataset(
+                    dataset_name, spec.image_size,
+                    baidu_threshold=baidu_threshold,
+                    baidu_original_threshold=baidu_original_threshold,
+                )
+            cache_dir = Path(cache_root) / cache_id / dataset_name
+            row, db_cache = _evaluate_dataset(
+                model, spec, dataset, dataset_name, args, cache_dir, dev, db_cache
+            )
             results.append(_public_row(name, dataset_name, row))
         del model
         if dev.type == "cuda":

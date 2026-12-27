@@ -26,6 +26,8 @@ class FolderVPRDataset(Dataset):
         q_list: Optional query path-list file.
         db_paths: Optional absolute database paths.
         q_paths: Optional absolute query paths.
+        positive_dist_threshold: Optional UTM radius used when labels are on.
+        use_labels: When False, leave ``ground_truth`` unset.
     """
 
     def __init__(
@@ -40,6 +42,8 @@ class FolderVPRDataset(Dataset):
         q_list: Optional[Path] = None,
         db_paths: Optional[Sequence[str]] = None,
         q_paths: Optional[Sequence[str]] = None,
+        positive_dist_threshold: Optional[float] = None,
+        use_labels: bool = True,
     ):
         self.input_transform = input_transform
         if db_paths is None:
@@ -56,6 +60,12 @@ class FolderVPRDataset(Dataset):
         self.num_references = len(self.dbImages)
         self.num_queries = len(self.qImages)
         self.ground_truth = ground_truth
+        if ground_truth is None and use_labels and positive_dist_threshold is not None:
+            from dataloaders.gt_rules import utm_ground_truth
+
+            self.ground_truth = utm_ground_truth(
+                self.dbImages, self.qImages, positive_dist_threshold
+            )
 
     def __getitem__(self, index: int):
         """Return one transformed RGB image and its index."""
