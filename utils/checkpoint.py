@@ -24,6 +24,7 @@ def infer_salad_dims(state_dict: Mapping[str, torch.Tensor], prefix: str = "aggr
         "num_clusters": ("score.3.weight", 0),
         "cluster_dim": ("cluster_features.3.weight", 0),
         "token_dim": ("token_features.2.weight", 0),
+        "token_channels": ("token_features.0.weight", 1),
     }
     missing = [prefix + k for k, _ in keys.values() if prefix + k not in state_dict]
     if missing:
@@ -65,10 +66,41 @@ def load_aggregator_weights(aggregator: nn.Module, ckpt_path: str) -> None:
             "Ensure the checkpoint was saved from a VPRModel that uses a SALAD aggregator."
         )
 
+    agg_sd = {k: v for k, v in agg_sd.items() if not k.startswith("predictor_head.")}
     missing, unexpected = aggregator.load_state_dict(agg_sd, strict=False)
+    missing = [k for k in missing if not k.startswith("predictor_head.")]
     if missing:
         raise RuntimeError(f"Missing keys when loading aggregator: {missing}")
     if unexpected:
         raise RuntimeError(f"Unexpected keys when loading aggregator: {unexpected}")
 
     print(f"Loaded aggregator weights from {path} ({len(agg_sd)} tensors)")
+
+
+def load_prefixed_weights(module: nn.Module, ckpt_path: str, prefix: str) -> None:
+    """Load a prefixed subset of a Lightning checkpoint into ``module``.
+
+    Args:
+        module: Destination module.
+        ckpt_path: Lightning checkpoint path.
+        prefix: Key prefix to strip, including the trailing dot.
+
+    Raises:
+        FileNotFoundError: If ``ckpt_path`` does not exist.
+        RuntimeError: If no matching keys exist or loading is incomplete.
+    """
+    path = Path(ckpt_path)
+    if not path.exists():
+        raise FileNotFoundError(f"Checkpoint not found: {path}")
+    checkpoint = torch.load(str(path), map_location="cpu", weights_only=False)
+    state = checkpoint.get("state_dict", checkpoint)
+    selected = {k[len(prefix):]: v for k, v in state.items() if k.startswith(prefix)}
+    if not selected:
+        raise RuntimeError(f"No '{prefix}*' keys found in checkpoint: {path}")
+    missing, unexpected = module.load_state_dict(selected, strict=False)
+    missing = [k for k in missing if not k.startswith("predictor_head.")]
+    if missing:
+        raise RuntimeError(f"Missing keys when loading {prefix}: {missing}")
+    if unexpected:
+        raise RuntimeError(f"Unexpected keys when loading {prefix}: {unexpected}")
+    print(f"Loaded {prefix}* weights from {path} ({len(selected)} tensors)")

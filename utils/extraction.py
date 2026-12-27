@@ -31,6 +31,18 @@ def _try_load_from_disk(cache_dir: Path, dataset) -> Optional[Tuple]:
     return db, q, np.vstack([db, q])
 
 
+def _db_cache_key(dataset) -> tuple:
+    """Identify a database by size and endpoint image paths.
+
+    ``num_references`` alone collides for pitts30k_test and pitts30k_val.
+    """
+    num_db = int(dataset.num_references)
+    db_images = getattr(dataset, "dbImages", None)
+    if db_images is None or len(db_images) == 0:
+        return (num_db, id(dataset))
+    return (num_db, str(db_images[0]), str(db_images[-1]))
+
+
 def extract_descriptors(
     model: torch.nn.Module,
     device: torch.device,
@@ -41,9 +53,9 @@ def extract_descriptors(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, Dict]:
     """Load or extract DB and query descriptors with two-level caching.
 
-    Checks disk cache first, then an in-memory DB cache keyed by num_references
-    (so datasets sharing the same DB, e.g. MSLS/MSLS_blur, skip DB inference on
-    subsequent calls), then runs inference as a fallback.
+    Checks disk cache first, then an in-memory DB cache keyed by database
+    identity (so datasets sharing the same DB, e.g. MSLS/MSLS_blur, skip DB
+    inference on subsequent calls), then runs inference as a fallback.
 
     Args:
         model: VPRModel in eval mode.
@@ -60,10 +72,11 @@ def extract_descriptors(
         db_cache = {}
 
     num_db, num_q = dataset.num_references, dataset.num_queries
+    cache_key = _db_cache_key(dataset)
 
     hit = _try_load_from_disk(cache_dir, dataset)
     if hit is not None:
-        db_cache[num_db] = hit[0]
+        db_cache[cache_key] = hit[0]
         return hit[0], hit[1], hit[2], db_cache
 
 
@@ -81,12 +94,12 @@ def extract_descriptors(
 
     with torch.inference_mode():
         with torch.autocast(device_type=device.type, dtype=torch.float16):
-            if num_db in db_cache:
+            if cache_key in db_cache:
                 logger.info("Reusing in-memory DB cache (%d images).", num_db)
-                db_desc = db_cache[num_db]
+                db_desc = db_cache[cache_key]
             else:
                 db_desc = _infer(list(range(num_db)), "DB descriptors")
-                db_cache[num_db] = db_desc
+                db_cache[cache_key] = db_desc
             q_desc = _infer(list(range(num_db, num_db + num_q)), "Query descriptors")
 
     all_descriptors = np.vstack([db_desc, q_desc])

@@ -1,0 +1,17 @@
+# SuperPoint-guided SALAD. Merged on top of config.yaml:
+#   python main.py --config configs/superpoint.yaml wandb.run_name=superpoint_naive
+model:
+  type: "salad_superpoint"
+  aggregator:
+    num_channels: 1024
+    token_channels: 768
+    num_clusters: 64
+    cluster_dim: 128
+    token_dim: 256
+  superpoint:
+    weights_path: "weights/superpoint_v1.pth"
+    max_keypoints: 1536
+    nms_radius: 4
+    score_threshold: 0.005
+    border: 4
+    desc_scale: 16.0

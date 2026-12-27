@@ -1,0 +1,33 @@
+# S4: SuperPoint locations plus aligned local descriptors.
+#   python main.py --config configs/s4_superpoint_salad.yaml wandb.run_name=s4_local
+model:
+  type: salad_sparse
+  experiment: S4
+  freeze_backbone: true
+  freeze_source_salad: true
+  init_from: logs/checkpoints/salad_baseline_20261223_155746/last.ckpt
+  backbone:
+    arch: dinov2_vitb14
+    return_token: true
+    norm_layer: true
+  aggregator:
+    num_channels: 768
+    num_clusters: 64
+    cluster_dim: 128
+    token_dim: 256
+    use_predictor_head: false
+  projection:
+    in_dim: 1024
+    out_dim: 768
+  superpoint:
+    weights_path: weights/superpoint_v1.pth
+    max_keypoints: 512
+    nms_radius: 4
+    score_threshold: 0.005
+    border: 4
+    fusion: l2_concat
+    local_channels: superpoint
+training:
+  seed: 42
+wandb:
+  run_name: s4_local

@@ -1,0 +1,26 @@
+# S3: SuperPoint locations, context only, local channels zeroed.
+#   python main.py --config configs/s3_superpoint_ctx.yaml wandb.run_name=s3_local
+model:
+  type: salad_sparse
+  experiment: S3
+  freeze_backbone: true
+  init_from: logs/checkpoints/salad_baseline_20261223_155746/last.ckpt
+  aggregator:
+    num_channels: 768
+    num_clusters: 64
+    cluster_dim: 128
+    token_dim: 256
+    use_predictor_head: false
+  projection:
+    in_dim: 1024
+    out_dim: 768
+  superpoint:
+    weights_path: weights/superpoint_v1.pth
+    max_keypoints: 512
+    nms_radius: 4
+    score_threshold: 0.005
+    border: 4
+training:
+  seed: 42
+wandb:
+  run_name: s3_local

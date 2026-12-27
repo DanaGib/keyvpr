@@ -4,7 +4,7 @@ import csv
 import numpy as np
 
 from evalkit.results import RECALL_COLUMNS, save_results_csv
-from utils.extraction import _try_load_from_disk
+from utils.extraction import _db_cache_key, _try_load_from_disk
 
 
 def test_recall_csv_columns(tmp_path):
@@ -37,3 +37,15 @@ def test_descriptor_cache_hit_and_size_mismatch(tmp_path):
     assert q_desc.shape == (1, 4)
     assert stacked.shape == (3, 4)
     assert _try_load_from_disk(tmp_path, _Dataset(2, 9)) is None
+
+
+def test_db_cache_key_separates_equal_sized_databases():
+    """pitts30k splits can share a DB length without sharing descriptors."""
+    left = _Dataset(2, 1)
+    right = _Dataset(2, 1)
+    left.dbImages = ["val/database/a.jpg", "val/database/b.jpg"]
+    right.dbImages = ["test/database/a.jpg", "test/database/b.jpg"]
+    assert _db_cache_key(left) != _db_cache_key(right)
+    twin = _Dataset(2, 3)
+    twin.dbImages = list(left.dbImages)
+    assert _db_cache_key(left) == _db_cache_key(twin)
