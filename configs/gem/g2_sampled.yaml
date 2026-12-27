@@ -1,11 +1,16 @@
-# G2: DINOv2 sampled at SuperPoint keypoints.
-#   python main.py --config configs/gem/g2_sampled.yaml wandb.run_name=g2
-# Keypoint sweep: add model.superpoint.max_keypoints=32 (or 64, 128).
+# G2: DINOv2 sampled at SuperPoint keypoints. Primary recipe native16: frozen DINOv2, native DINOv2 rows, SuperPoint x16.
+#   bash scripts/gem_train.sh 0 g2_native16
+# Keypoint sweep: the run names g2_native16_k32, _k64 and _k128 set the cap.
 model:
   type: gem
   experiment: G2
-  # Replaces the SALAD aggregator section of config.yaml.
   aggregator: null
+  freeze_backbone: true
+  backbone:
+    num_trainable_blocks: 0
+  fusion:
+    dino_l2: false
+    sp_scale: 16.0
   projection:
     out_dim: 768
   gem:
@@ -20,4 +25,4 @@ model:
 training:
   seed: 42
 wandb:
-  run_name: g2
+  run_name: g2_native16

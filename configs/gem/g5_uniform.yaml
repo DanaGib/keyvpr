@@ -1,10 +1,15 @@
-# G5: DINOv2 at uniform locations, matched to the SuperPoint count.
-#   python main.py --config configs/gem/g5_uniform.yaml wandb.run_name=g5
+# G5: DINOv2 at random locations, matched to the SuperPoint count. Primary recipe native16: frozen DINOv2, native DINOv2 rows, SuperPoint x16.
+#   bash scripts/gem_train.sh 0 g5_native16
 model:
   type: gem
   experiment: G5
-  # Replaces the SALAD aggregator section of config.yaml.
   aggregator: null
+  freeze_backbone: true
+  backbone:
+    num_trainable_blocks: 0
+  fusion:
+    dino_l2: false
+    sp_scale: 16.0
   projection:
     out_dim: 768
   gem:
@@ -16,7 +21,8 @@ model:
     nms_radius: 4
     score_threshold: 0.005
     border: 4
+  eval_points: pixel_hash
 training:
   seed: 42
 wandb:
-  run_name: g5
+  run_name: g5_native16

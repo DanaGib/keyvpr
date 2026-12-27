@@ -4,6 +4,7 @@ from typing import Mapping, Optional
 import torch
 from omegaconf import DictConfig, OmegaConf
 
+from models.gem_recipe import apply_legacy_recipe
 from vpr_gem_model import GemVPRModel
 
 
@@ -42,6 +43,7 @@ def load_gem_checkpoint(
             f"GeM weights found, but the run config has type {saved_cfg.model.type!r}"
         )
     cfg = OmegaConf.create(OmegaConf.to_container(saved_cfg, resolve=True))
+    apply_legacy_recipe(cfg)  # Old runs predate the recipe fields.
     if cfg.model.get("superpoint") is not None:
         cfg.model.superpoint.load_weights = False  # Already in the checkpoint.
     model = GemVPRModel(cfg)

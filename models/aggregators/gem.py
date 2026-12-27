@@ -32,7 +32,8 @@ class MaskedGeM(nn.Module):
         """
         # Small activations cubed underflow in fp16, so autocast is disabled.
         with torch.autocast(device_type=tokens.device.type, enabled=False):
-            p = self.p.float()
+            # Above about 6.3 the zero-token floor eps**p underflows in float32.
+            p = self.p.float().clamp(1.0, 6.0)
             powered = tokens.float().clamp_min(self.eps).pow(p)
             weights = mask.unsqueeze(-1).to(powered.dtype)
             count = weights.sum(dim=1).clamp_min(1.0)

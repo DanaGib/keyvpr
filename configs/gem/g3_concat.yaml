@@ -1,10 +1,15 @@
-# G3: DINOv2 sampled at SuperPoint keypoints, concatenated with SuperPoint descriptors.
-#   python main.py --config configs/gem/g3_concat.yaml wandb.run_name=g3
+# G3: DINOv2 sampled at SuperPoint keypoints, concatenated with SuperPoint descriptors x16. Primary recipe native16: frozen DINOv2, native DINOv2 rows, SuperPoint x16.
+#   bash scripts/gem_train.sh 0 g3_native16
 model:
   type: gem
   experiment: G3
-  # Replaces the SALAD aggregator section of config.yaml.
   aggregator: null
+  freeze_backbone: true
+  backbone:
+    num_trainable_blocks: 0
+  fusion:
+    dino_l2: false
+    sp_scale: 16.0
   projection:
     out_dim: 768
   gem:
@@ -19,4 +24,4 @@ model:
 training:
   seed: 42
 wandb:
-  run_name: g3
+  run_name: g3_native16

@@ -4,14 +4,16 @@ G1: every DINOv2 patch token.
 G2: DINOv2 sampled at SuperPoint keypoints.
 G3: G2 tokens concatenated with SuperPoint descriptors.
 G4: SuperPoint descriptors only.
-G5: DINOv2 sampled at uniform locations, matched to the SuperPoint count.
+G5: DINOv2 sampled at random locations, matched to the SuperPoint count.
 """
 from typing import Optional, Tuple
 
 import torch
+from omegaconf import DictConfig
 
+from models.gem_points import matched_random_points, pixel_seeds
 from models.sparse_forward import _eval_seeds
-from models.sparse_tokens import fuse_context_and_local, l2_rows, uniform_keypoints
+from models.sparse_tokens import l2_rows, uniform_keypoints
 from models.superpoint_ops import sample_dino
 
 # Token width that reaches the linear layer in each experiment.
@@ -28,49 +30,55 @@ def needs_superpoint(experiment: str) -> bool:
     return experiment != "G1"
 
 
-def dense_tokens(patch: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-    """Flatten a patch map ``[B, C, H, W]`` to L2-normalized rows and a full mask."""
-    tokens = l2_rows(patch.float().flatten(2).transpose(1, 2))
-    return tokens, tokens.new_ones(tokens.shape[:2], dtype=torch.bool)
+def _dino_rows(rows: torch.Tensor, fusion: DictConfig) -> torch.Tensor:
+    """Keep native DINOv2 magnitudes unless the recipe asks for row L2."""
+    rows = rows.float()
+    return l2_rows(rows) if fusion.dino_l2 else rows
+
+
+def _local_rows(descriptors: torch.Tensor, fusion: DictConfig) -> torch.Tensor:
+    """Return unit SuperPoint rows, scaled exactly once."""
+    return l2_rows(descriptors.float()) * float(fusion.sp_scale)
+
+
+def _g5_points(model, images, mask, crop_hw) -> torch.Tensor:
+    """Return G5 locations: fresh in training, image-determined in evaluation."""
+    border = model.superpoint.border
+    if model.training:
+        return matched_random_points(mask, crop_hw, border, model.point_generator)
+    if model.cfg.model.get("eval_points", "pixel_hash") == "legacy_checksum":
+        seeds = _eval_seeds(images)
+        return uniform_keypoints(mask, crop_hw, border, seeds=seeds)
+    return matched_random_points(mask, crop_hw, border, seeds=pixel_seeds(images))
 
 
 def build_gem_tokens(
-    experiment: str,
-    images: torch.Tensor,
-    patch: Optional[torch.Tensor],
-    superpoint: Optional[torch.nn.Module],
-    training: bool,
+    model, images: torch.Tensor, patch: Optional[torch.Tensor]
 ) -> Tuple[torch.Tensor, torch.Tensor]:
-    """Select the tokens that one experiment feeds to GeM.
+    """Select the tokens that the model's experiment feeds to GeM.
 
     Args:
-        experiment: ``G1`` to ``G5``.
+        model: ``GemVPRModel`` holding the experiment, recipe and encoders.
         images: ImageNet-normalized images ``[B, 3, H, W]``.
         patch: DINOv2 patch map, or None for G4.
-        superpoint: Frozen SuperPoint frontend, or None for G1.
-        training: If True, G5 redraws locations at random on every call.
-            Otherwise its locations depend only on the image content.
 
     Returns:
         Tokens ``[B, K, C]`` and the valid mask ``[B, K]``.
-
-    Raises:
-        ValueError: If ``experiment`` is unknown.
     """
+    experiment, fusion = model.experiment, model.cfg.model.fusion
     if experiment not in GEM_INPUT_DIMS:
         raise ValueError(f"Unknown GeM experiment {experiment!r}")
     if experiment == "G1":
-        return dense_tokens(patch)
-    keypoints, descriptors, mask, crop_hw = superpoint.detect(images)
+        rows = _dino_rows(patch.flatten(2).transpose(1, 2), fusion)
+        return rows, rows.new_ones(rows.shape[:2], dtype=torch.bool)
+    keypoints, descriptors, mask, crop_hw = model.superpoint.detect(images)
     valid = mask.unsqueeze(-1)
     if experiment == "G4":
-        return l2_rows(descriptors.float()) * valid, mask
+        return _local_rows(descriptors, fusion) * valid, mask
     if experiment == "G5":
-        seeds = None if training else _eval_seeds(images)
-        keypoints = uniform_keypoints(mask, crop_hw, superpoint.border, seeds=seeds)
+        keypoints = _g5_points(model, images, mask, crop_hw)
     height, width = images.shape[-2:]
-    context = sample_dino(patch, keypoints, height, width, pixel_centers=True)
+    rows = _dino_rows(sample_dino(patch, keypoints, height, width), fusion)
     if experiment == "G3":
-        fused = fuse_context_and_local(context, descriptors.float(), mask, False)
-        return fused, mask
-    return l2_rows(context) * valid, mask
+        rows = torch.cat([rows, _local_rows(descriptors, fusion)], dim=-1)
+    return rows * valid, mask

@@ -1,71 +1,57 @@
-"""Tests for GemVPRModel gradients, configs, reload, and the paired report."""
-from pathlib import Path
-
-import numpy as np
+"""F1, F4, V1 and C1: freezing, historical gradients, unused branches, reload."""
 import pytest
 import torch
 from omegaconf import OmegaConf
 
 from evalkit.gem_ckpt import load_gem_checkpoint
-from evalkit.gem_report import compare_pair, mcnemar_p
 from evalkit.salad_ckpt import load_salad_checkpoint
+from tests.gem_helpers import UNIT, blocky_images, gem_model
 from utils.model_factory import build_model, load_config, save_run_config
 from vpr_gem_model import GemVPRModel
 
-CONFIGS = {path.name[:2].upper(): str(path) for path in Path("configs/gem").glob("*.yaml")}
 LABELS = torch.tensor([0, 0, 1, 1])
-
-
-def _images(count):
-    """Return blocky images. SuperPoint finds almost no keypoints in noise."""
-    return torch.randn(count, 3, 10, 10).repeat_interleave(7, 2).repeat_interleave(7, 3)
-
-
-def _model(experiment, *overrides):
-    """Build one experiment from its real config and the real weights."""
-    cfg = load_config("config.yaml", CONFIGS[experiment], list(overrides))
-    torch.manual_seed(0)
-    return cfg, build_model(cfg)
+FT4 = UNIT + ("model.freeze_backbone=false", "model.backbone.num_trainable_blocks=4")
 
 
 @pytest.mark.parametrize("experiment", ["G1", "G2", "G3", "G4", "G5"])
-def test_forward_and_gradients(experiment):
-    _, model = _model(experiment)
+def test_f1_encoders_stay_frozen_after_train(experiment):
+    model = gem_model(experiment)
     model.train()
-    out = model(_images(4))
-    assert isinstance(model, GemVPRModel) and out.shape == (4, 768)
-    assert torch.allclose(out.norm(dim=-1), torch.ones(4), atol=1e-4)
+    for encoder in (model.backbone, model.superpoint):
+        if encoder is None:
+            continue
+        assert not encoder.training
+        assert not any(p.requires_grad for p in encoder.parameters())
+
+
+def test_f4_historical_recipe_trains_only_the_last_four_blocks():
+    model = gem_model("G2", *FT4)
+    model.train()
+    out = model(blocky_images(4))
     model._vpr_loss(out, LABELS)[0].backward()
-    assert model.projection.linear.weight.grad.abs().sum() > 0
-    assert model.gem.p.grad is not None
-    if experiment == "G4":
-        assert model.backbone is None
-    else:
-        blocks = model.backbone.model.blocks
-        has_grad = [any(p.grad is not None for p in block.parameters()) for block in blocks]
-        assert has_grad == [False] * 8 + [True] * 4
-    if experiment == "G1":
-        assert model.superpoint is None
-    else:
-        assert all(p.grad is None for p in model.superpoint.parameters())
-        assert not any(p.requires_grad for p in model.superpoint.parameters())
-        assert not model.superpoint.training
+    blocks = model.backbone.model.blocks
+    has_grad = [any(p.grad is not None for p in block.parameters()) for block in blocks]
+    assert has_grad == [False] * 8 + [True] * 4
 
 
-def test_descriptors_are_not_identical_at_initialization():
-    _, model = _model("G2")
+def test_v1_unused_branches_are_not_built():
+    g1, g4 = gem_model("G1"), gem_model("G4")
+    assert g1.superpoint is None and g1.backbone is not None
+    assert g4.backbone is None and g4.superpoint is not None
+    assert g1.last_fallback_rate is None and g4.last_fallback_rate is None
     with torch.no_grad():
-        out = model.eval()(_images(4))
-    assert (out @ out.T).fill_diagonal_(0).max() < 0.9999
+        assert gem_model("G2").eval()(blocky_images(2)).shape == (2, 768)
 
 
-def test_checkpoint_reload_keeps_output_and_keypoint_limit(tmp_path):
-    cfg, model = _model("G3", "model.superpoint.max_keypoints=32")
-    images = _images(2)
+def test_c1_checkpoint_reload_keeps_output_and_keypoint_limit(tmp_path):
+    cfg = load_config("config.yaml", "configs/gem/g3_concat.yaml", ["model.superpoint.max_keypoints=32"])
+    torch.manual_seed(0)
+    model = build_model(cfg)
+    images = blocky_images(2)
     save_run_config(cfg, tmp_path)
     torch.save({"state_dict": model.state_dict()}, tmp_path / "last.ckpt")
     restored = load_salad_checkpoint(str(tmp_path / "last.ckpt"), "cpu")
-    assert isinstance(restored, GemVPRModel)
+    assert isinstance(restored, GemVPRModel) and restored.recipe == "native16"
     assert restored.superpoint.max_keypoints == 32
     with torch.no_grad():
         assert torch.allclose(model.eval()(images), restored(images), atol=1e-6)
@@ -78,9 +64,7 @@ def test_gem_checkpoint_without_config_fails_loudly():
         load_gem_checkpoint({}, OmegaConf.create({"model": {"type": "salad_sparse"}}), "cpu")
 
 
-def test_paired_comparison_direction_and_p_value():
-    ranks = {"A": np.array([1, 1, 1, 5]), "B": np.array([1, 2, 21, 1])}
-    row = compare_pair(ranks, "A", "B")
-    assert (row["gained"], row["lost"], row["diff"]) == (2, 1, 25.0)
-    assert mcnemar_p(0, 0) == 1.0
-    assert mcnemar_p(10, 0) == pytest.approx(2 / 1024)
+def test_descriptors_are_not_identical_at_initialization():
+    with torch.no_grad():
+        out = gem_model("G2").eval()(blocky_images(4))
+    assert (out @ out.T).fill_diagonal_(0).max() < 0.9999
